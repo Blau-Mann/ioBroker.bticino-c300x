@@ -1,7 +1,7 @@
 {
   "common": {
     "name": "bticino-c300x",
-    "version": "0.2.3",
+    "version": "0.2.6",
     "titleLang": {
       "de": "BTicino Classe 300X (Door Entry)",
       "en": "BTicino Classe 300X (Door Entry)"
@@ -60,7 +60,8 @@
     "learnEnabled": false,
     "mode": "cloud",
     "localHost": "",
-    "localPassword": ""
+    "localPassword": "",
+    "answeringMachineEnabled": false
   },
   "encryptedNative": [
     "email",
@@ -482,7 +483,7 @@
       "_id": "local.learnFront",
       "type": "state",
       "common": {
-        "name": "Haustürklingel lernen",
+        "name": "Haustürklingel neu lernen (ersetzt vorhandene Signaturen)",
         "type": "boolean",
         "role": "button",
         "read": true,
@@ -495,7 +496,7 @@
       "_id": "local.learnApartment",
       "type": "state",
       "common": {
-        "name": "Wohnungstürklingel lernen",
+        "name": "Wohnungstürklingel neu lernen (ersetzt vorhandene Signaturen)",
         "type": "boolean",
         "role": "button",
         "read": true,
@@ -670,6 +671,185 @@
         "read": true,
         "write": false,
         "def": 0
+      },
+      "native": {}
+    },
+    {
+      "_id": "local.addFrontVariant",
+      "type": "state",
+      "common": {
+        "name": "Weitere Haustürklingel-Signatur hinzufügen",
+        "type": "boolean",
+        "role": "button",
+        "read": true,
+        "write": true,
+        "def": false
+      },
+      "native": {}
+    },
+    {
+      "_id": "local.addApartmentVariant",
+      "type": "state",
+      "common": {
+        "name": "Weitere Wohnungstürklingel-Signatur hinzufügen (z. B. Lautlos)",
+        "type": "boolean",
+        "role": "button",
+        "read": true,
+        "write": true,
+        "def": false
+      },
+      "native": {}
+    },
+    {
+      "_id": "local.frontSignatureCount",
+      "type": "state",
+      "common": {
+        "name": "Anzahl gespeicherter Haustürklingel-Signaturen",
+        "type": "number",
+        "role": "value",
+        "read": true,
+        "write": false,
+        "def": 0
+      },
+      "native": {}
+    },
+    {
+      "_id": "local.apartmentSignatureCount",
+      "type": "state",
+      "common": {
+        "name": "Anzahl gespeicherter Wohnungstürklingel-Signaturen",
+        "type": "number",
+        "role": "value",
+        "read": true,
+        "write": false,
+        "def": 0
+      },
+      "native": {}
+    },
+    {
+      "_id": "local.sampleIgnored",
+      "type": "state",
+      "common": {
+        "name": "Nicht klassifizierte WHO-7/8-Meldungen in letzter Rufprobe",
+        "type": "number",
+        "role": "value",
+        "read": true,
+        "write": false,
+        "def": 0
+      },
+      "native": {}
+    },
+    {
+      "_id": "settings",
+      "type": "channel",
+      "common": {
+        "name": "Geräteeinstellungen"
+      },
+      "native": {}
+    },
+    {
+      "_id": "settings.studioMode",
+      "type": "state",
+      "common": {
+        "name": "Studio-Modus (zuletzt beobachteter Zustand)",
+        "type": "string",
+        "role": "text",
+        "read": true,
+        "write": false,
+        "def": "unknown",
+        "states": {
+          "unknown": "Unbekannt",
+          "on": "Ein",
+          "off": "Aus"
+        }
+      },
+      "native": {}
+    },
+    {
+      "_id": "settings.silentMode",
+      "type": "state",
+      "common": {
+        "name": "Lautlos (zuletzt beobachteter Zustand)",
+        "type": "string",
+        "role": "text",
+        "read": true,
+        "write": false,
+        "def": "unknown",
+        "states": {
+          "unknown": "Unbekannt",
+          "on": "Ein",
+          "off": "Aus"
+        }
+      },
+      "native": {}
+    },
+    {
+      "_id": "settings.answeringMachine",
+      "type": "state",
+      "common": {
+        "name": "Anrufbeantworter (zuletzt beobachteter Zustand)",
+        "type": "string",
+        "role": "text",
+        "read": true,
+        "write": false,
+        "def": "unknown",
+        "states": {
+          "unknown": "Unbekannt",
+          "on": "Ein",
+          "off": "Aus"
+        }
+      },
+      "native": {}
+    },
+    {
+      "_id": "settings.answeringMachineOn",
+      "type": "state",
+      "common": {
+        "name": "Anrufbeantworter einschalten (experimentell)",
+        "type": "boolean",
+        "role": "button",
+        "read": true,
+        "write": true,
+        "def": false
+      },
+      "native": {}
+    },
+    {
+      "_id": "settings.answeringMachineOff",
+      "type": "state",
+      "common": {
+        "name": "Anrufbeantworter ausschalten",
+        "type": "boolean",
+        "role": "button",
+        "read": true,
+        "write": true,
+        "def": false
+      },
+      "native": {}
+    },
+    {
+      "_id": "settings.answeringMachineEnabled",
+      "type": "state",
+      "common": {
+        "name": "Anrufbeantworter-Steuerung freigegeben und verbunden",
+        "type": "boolean",
+        "role": "indicator",
+        "read": true,
+        "write": false,
+        "def": false
+      },
+      "native": {}
+    },
+    {
+      "_id": "settings.answeringMachineResult",
+      "type": "state",
+      "common": {
+        "name": "Ergebnis des letzten Anrufbeantworter-Befehls (kein Zustandsnachweis)",
+        "type": "string",
+        "role": "text",
+        "read": true,
+        "write": false,
+        "def": "idle"
       },
       "native": {}
     }

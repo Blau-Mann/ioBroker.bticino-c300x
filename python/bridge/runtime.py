@@ -40,12 +40,19 @@ class Bridge:
         # Defense in depth: a learning-permitted instance never controls a lock.
         if self.cfg.get("learn_enabled") is True:
             self.cfg["unlock_enabled"] = False
+            self.cfg["answering_enabled"] = False
             self.cfg["locks"] = {}
         cfg = self.cfg
         self.expiry = expiry
         self.loop = asyncio.get_running_loop()
         self.guard = CommandGuard(bytes.fromhex(cfg["command_secret"]) if cfg["unlock_enabled"] else b"",
             cfg["topic_prefix"] + "/unlock/request", cfg["locks"], cfg["unlock_enabled"])
+        # Reuse the signed/fresh one-shot validator with a distinct topic and
+        # only two fixed actions. These authorizations cannot be used for locks.
+        answering_enabled = cfg.get("answering_enabled") is True
+        self.answering_guard = CommandGuard(bytes.fromhex(cfg["command_secret"]) if answering_enabled else b"",
+            "bticino/300x/answering/request", {"on": {}, "off": {}}, answering_enabled)
+        self.answering_task = None
         self.sip = sip_factory(sip_config, on_incoming_call=self.on_ring, on_call_state_changed=self.on_call_state)
         self.pipe = transport_factory(cfg, self.loop, self.on_pipe_connect, self.on_pipe_disconnect, self.on_command)
         self.pipe_connected = False
@@ -73,6 +80,7 @@ class Bridge:
     def on_pipe_connect(self):
         self.pipe_connected = True
         self.guard.new_session()
+        self.answering_guard.new_session()
         LOG.info("Interner Kanal verbunden")
         self.status()
         self.learn.reset()
@@ -83,6 +91,7 @@ class Bridge:
         self.pipe_connected = False
         self.learn.finish("offline")
         self.guard.new_session()
+        self.answering_guard.new_session()
         LOG.warning("Interner Kanal getrennt")
 
     def learn_start(self):
@@ -139,13 +148,41 @@ class Bridge:
             # Untrusted request IDs are deliberately not echoed.
             self.result(None, str(exc))
             return
-        if not self.pipe_connected or not self.sip_ready or not self.sip.is_healthy:
+        if self.stop_event.is_set() or not self.pipe_connected or not self.sip_ready or not self.sip.is_healthy:
             self.result(req["id"], "offline")
             return
-        if self.unlock_task and not self.unlock_task.done():
+        if (self.unlock_task and not self.unlock_task.done()) or (self.answering_task and not self.answering_task.done()):
             self.result(req["id"], "busy")
             return
         self.unlock_task = self.loop.create_task(self.unlock(req))
+
+    def answering_result(self, req_id, code):
+        self.publish("answering/result", {"id": req_id, "status": code}, retain=False)
+
+    def on_answering_command(self, payload, retained):
+        try:
+            req = self.answering_guard.validate(payload, retained)
+        except CommandError as exc:
+            self.answering_result(None, str(exc))
+            return
+        if self.stop_event.is_set() or not self.pipe_connected or not self.sip_ready or not self.sip.is_healthy:
+            self.answering_result(req["id"], "offline")
+            return
+        if (self.unlock_task and not self.unlock_task.done()) or (self.answering_task and not self.answering_task.done()):
+            self.answering_result(req["id"], "busy")
+            return
+        self.answering_task = self.loop.create_task(self.answering(req))
+
+    async def answering(self, req):
+        try:
+            result = await self.sip.answering_machine_once(req["lock"] == "on")
+        except asyncio.CancelledError:
+            self.answering_result(req["id"], "uncertain")
+            raise
+        except Exception:
+            result = "uncertain"
+        self.answering_result(req["id"], result)
+        # No optimistic update of the actual device status, no replay.
 
     async def unlock(self, req):
         lock = self.cfg["locks"][req["lock"]]
@@ -186,6 +223,8 @@ class Bridge:
                             break
                         await self.wait_stop(1)
                     self.sip_ready = self.sip.is_healthy
+                    if self.sip_ready:
+                        self.answering_guard.new_session()
                     self.status()
                     if self.sip_ready:
                         LOG.info("BTicino SIP registriert")
@@ -213,6 +252,9 @@ class Bridge:
                     except TimeoutError:
                         self.unlock_task.cancel()
                         await asyncio.gather(self.unlock_task, return_exceptions=True)
+                if self.answering_task and not self.answering_task.done():
+                    self.answering_task.cancel()
+                    await asyncio.gather(self.answering_task, return_exceptions=True)
                 await self.sip.disconnect(intentional=True)
                 tasks = list(self.ring_tasks)
                 for task in tasks:

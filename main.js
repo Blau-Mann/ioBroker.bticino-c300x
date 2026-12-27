@@ -5,8 +5,13 @@ const { randomBytes } = require('node:crypto');
 const { mkdir, chmod } = require('node:fs/promises');
 const path = require('node:path');
 const readline = require('node:readline');
-const LOCAL_BUTTONS = { learnDoor: 'door', learnFront: 'front', learnApartment: 'apartment', capture: 'capture', confirm: 'confirm', cancel: 'cancel' };
-const { signedRequest, canOpen } = require('./lib/safety');
+const LOCAL_BUTTONS = { learnDoor: 'door', learnFront: 'front', learnApartment: 'apartment', addFrontVariant: 'front_variant', addApartmentVariant: 'apartment_variant', capture: 'capture', confirm: 'confirm', cancel: 'cancel' };
+const { signedRequest, canOpen, signedAnsweringRequest, canAnswer } = require('./lib/safety');
+const MODE_STATES = {
+    'settings/studio_mode': 'settings.studioMode',
+    'settings/silent_mode': 'settings.silentMode',
+    'settings/answering_machine': 'settings.answeringMachine'
+};
 
 class BticinoC300x extends utils.Adapter {
     constructor(options = {}) {
@@ -15,13 +20,21 @@ class BticinoC300x extends utils.Adapter {
         this.failureCode = null;
         this.secret = null;
         this.context = { enabled: false, online: false, ready: false, stopping: false, pending: null,
-            acceptAfter: Date.now(), lastStateTs: 0, lastCommandAt: 0, learnEnabled: false, lastLearnTs: 0, mode: 'cloud', localOnline: false, cloudOnline: false, doorAllowed: false };
+            acceptAfter: Date.now(), lastStateTs: 0, lastCommandAt: 0, learnEnabled: false, lastLearnTs: 0, mode: 'cloud', localOnline: false, cloudOnline: false, doorAllowed: false,
+            answeringEnabled: false, answeringPending: null, lastAnsweringTs: 0, lastAnsweringAt: 0 };
         this.on('ready', () => this.start().catch(() => this.fail('initialization_failed')));
         this.on('stateChange', (id, state) => this.command(id, state).catch(() => this.fail('command_handler_failed')));
         this.on('unload', callback => this.stop(callback));
     }
 
+    async resetModeStates() {
+        await Promise.all(Object.values(MODE_STATES).map(id => this.setStateAsync(id, 'unknown', true)));
+    }
+
     async start() {
+        await this.resetModeStates();
+        await Promise.all(['settings.answeringMachineOn','settings.answeringMachineOff','settings.answeringMachineEnabled'].map(id=>this.setStateAsync(id,false,true)));
+        await this.setStateAsync('settings.answeringMachineResult', 'idle', true);
         await this.setStateAsync('info.connection', false, true);
         await this.setStateAsync('ring.active', false, true);
         await this.setStateAsync('door.open', false, true);
@@ -41,7 +54,10 @@ class BticinoC300x extends utils.Adapter {
             ...['local.learnKind','local.candidateAddress','local.candidateType','local.learnedAddress','local.learnedType','local.sampleDiagnostic'].map(id=>this.setStateAsync(id,'',true)),
             this.setStateAsync('local.candidateCount',0,true),
             this.setStateAsync('local.sampleFrames',0,true),
+            this.setStateAsync('local.sampleIgnored',0,true),
             this.setStateAsync('local.sampleMatches',0,true),
+            this.setStateAsync('local.frontSignatureCount',0,true),
+            this.setStateAsync('local.apartmentSignatureCount',0,true),
             this.setStateAsync('local.learnStatus',local && this.context.learnEnabled ? 'waiting_connection' : 'disabled',true)
         ]);
         await Promise.all([
@@ -62,6 +78,7 @@ class BticinoC300x extends utils.Adapter {
             return this.fail('confirmed_lock_address_and_type_required');
         }
         this.context.enabled = cloudUnlock && cfg.unlockEnabled === true && !this.context.learnEnabled;
+        this.context.answeringEnabled = cloudUnlock && cfg.answeringMachineEnabled === true && !this.context.learnEnabled;
         this.secret = randomBytes(32).toString('hex');
         const data = path.join(utils.getAbsoluteInstanceDataDir(this), 'private');
         await mkdir(data, { recursive: true, mode: 0o700 });
@@ -94,6 +111,8 @@ class BticinoC300x extends utils.Adapter {
             }
         });
         this.subscribeStates('door.open');
+        this.subscribeStates('settings.answeringMachineOn');
+        this.subscribeStates('settings.answeringMachineOff');
         this.subscribeStates('learn.start');
         this.subscribeStates('learn.stop');
         if (local) for (const id of Object.keys(LOCAL_BUTTONS)) this.subscribeStates('local.' + id);
@@ -103,8 +122,24 @@ class BticinoC300x extends utils.Adapter {
             mode: this.context.mode, local_host: cfg.localHost || '', local_password: cfg.localPassword || '',
             email: cfg.email || '', password: cfg.password || '', provision: cfg.provisionDevice === true,
             auto_renew: cfg.autoRenew === true, plant_id: String(cfg.plantId || ''), gateway_id: String(cfg.gatewayId || ''),
-            learn_enabled: this.context.learnEnabled, unlock_enabled: this.context.enabled, lock_address: String(cfg.lockAddress || ''), lock_type: cfg.lockType || '', secret: this.secret
+            learn_enabled: this.context.learnEnabled, answering_enabled: this.context.answeringEnabled, unlock_enabled: this.context.enabled, lock_address: String(cfg.lockAddress || ''), lock_type: cfg.lockType || '', secret: this.secret
         } }) + '\n');
+    }
+
+    async clearAnswering(result = 'uncertain') {
+        const pending = this.context.answeringPending;
+        if (!pending) return;
+        clearTimeout(pending.timer);
+        this.context.answeringPending = null;
+        await this.setStateAsync('settings.answeringMachineResult', result, true);
+    }
+
+    async updateAnsweringAvailability() {
+        const c = this.context;
+        const available = c.answeringEnabled && !c.learnEnabled && c.ready && c.online && !c.stopping &&
+            (c.mode === 'cloud' || (c.mode === 'hybridCloud' && c.cloudOnline));
+        if (!available) await this.clearAnswering();
+        await this.setStateAsync('settings.answeringMachineEnabled', available, true);
     }
 
     async fail(code) {
@@ -120,6 +155,8 @@ class BticinoC300x extends utils.Adapter {
             await this.setStateAsync('door.result', 'uncertain', true);
         }
         if (!this.context.stopping) {
+            await this.updateAnsweringAvailability();
+            await this.resetModeStates();
             this.log.warn(`BTicino: ${String(code).slice(0, 160)}`);
             await this.setStateAsync('info.status', String(code).slice(0, 160), true);
             await this.setStateAsync('info.connection', false, true);
@@ -146,7 +183,10 @@ class BticinoC300x extends utils.Adapter {
                 this.context.online = online;
                 await this.setStateAsync('info.connection', online, true);
                 await this.setStateAsync('info.status', online ? 'connected' : 'offline', true);
-                if (this.context.mode === 'cloud') await this.setStateAsync('info.cloudConnection', online, true);
+                if (this.context.mode === 'cloud') {
+                    await this.setStateAsync('info.cloudConnection', online, true);
+                    await this.updateAnsweringAvailability();
+                } else await this.updateAnsweringAvailability();
                 if (!online) { await this.setStateAsync('ring.active', false, true); await this.setStateAsync('ring.frontDoor', false, true); await this.setStateAsync('ring.apartmentDoor', false, true); }
                 else await this.setStateAsync('info.diagnostic', '', true);
                 break;
@@ -155,9 +195,14 @@ class BticinoC300x extends utils.Adapter {
             case 'status/local_online':
                 this.context.localOnline = msg.value === true;
                 if (!this.context.localOnline) {
+                    await this.resetModeStates();
                     await this.setStateAsync('ring.apartmentDoor', false, true);
                 }
                 await this.setStateAsync('info.localConnection', this.context.localOnline, true);
+                break;
+            case 'settings/studio_mode': case 'settings/silent_mode': case 'settings/answering_machine':
+                if (this.context.localOnline && ['on','off'].includes(msg.value))
+                    await this.setStateAsync(MODE_STATES[msg.part], msg.value, true);
                 break;
             case 'status/cloud_online': {
                 const wasCloudOnline = this.context.cloudOnline;
@@ -169,6 +214,7 @@ class BticinoC300x extends utils.Adapter {
                     this.context.acceptAfter = Date.now();
                 }
                 await this.setStateAsync('info.cloudConnection', this.context.cloudOnline, true);
+                await this.updateAnsweringAvailability();
                 break;
             }
             case 'status/unlock_enabled':
@@ -179,7 +225,7 @@ class BticinoC300x extends utils.Adapter {
                     await this.setStateAsync('local.learnStatus', msg.value, true);
                 break;
             case 'local/learn_kind':
-                if (['','door','front','apartment'].includes(msg.value)) await this.setStateAsync('local.learnKind', msg.value, true);
+                if (['','door','front','apartment','front_variant','apartment_variant'].includes(msg.value)) await this.setStateAsync('local.learnKind', msg.value, true);
                 break;
             case 'local/candidate_address': case 'local/learned_address':
                 if (typeof msg.value === 'string' && /^(?:|0|[1-9][0-9]{0,5})$/.test(msg.value))
@@ -189,11 +235,18 @@ class BticinoC300x extends utils.Adapter {
                 if (['','A','B'].includes(msg.value)) await this.setStateAsync(msg.part.endsWith('candidate_type') ? 'local.candidateType' : 'local.learnedType', msg.value, true);
                 break;
             case 'local/sample_diagnostic':
-                if (['','capturing','matched','no_door_frames','missing_activation','missing_release','pair_timing','baseline_door_activity','conflicting_addresses','repeated_or_ambiguous_frames','inconsistent_pair','door_activity_during_ring','no_ring_frames','ambiguous_ring_signature','conflicting_ring_signature','samples_differ','limit_reached'].includes(msg.value))
+                if (['','capturing','matched','no_door_frames','missing_activation','missing_release','pair_timing','baseline_door_activity','conflicting_addresses','repeated_or_ambiguous_frames','inconsistent_pair','door_activity_during_ring','no_ring_frames','ambiguous_ring_signature','conflicting_ring_signature','samples_differ','limit_reached','variant_limit_reached'].includes(msg.value))
                     await this.setStateAsync('local.sampleDiagnostic',msg.value,true);
                 break;
             case 'local/sample_frames':
                 if (Number.isInteger(msg.value) && msg.value >= 0 && msg.value <= 100) await this.setStateAsync('local.sampleFrames',msg.value,true);
+                break;
+            case 'local/sample_ignored':
+                if (Number.isInteger(msg.value) && msg.value >= 0 && msg.value <= 100) await this.setStateAsync('local.sampleIgnored',msg.value,true);
+                break;
+            case 'local/front_signature_count': case 'local/apartment_signature_count':
+                if (Number.isInteger(msg.value) && msg.value >= 0 && msg.value <= 4)
+                    await this.setStateAsync(msg.part === 'local/front_signature_count' ? 'local.frontSignatureCount' : 'local.apartmentSignatureCount',msg.value,true);
                 break;
             case 'local/sample_matches':
                 if (Number.isInteger(msg.value) && msg.value >= 0 && msg.value <= 2) await this.setStateAsync('local.sampleMatches',msg.value,true);
@@ -246,6 +299,18 @@ class BticinoC300x extends utils.Adapter {
                 await this.setStateAsync('ring.event', JSON.stringify(msg.value), true);
                 break;
             } break;
+            case 'answering/result': {
+                const p = this.context.answeringPending;
+                if (p && msg.value && (msg.value.id === p.id || msg.value.id === null)) {
+                    const status = msg.value.status;
+                    const allowed = ['accepted_unconfirmed','uncertain','offline','busy','disabled','cooldown',
+                        'invalid_fields','invalid_json','invalid_id','invalid_signature','stale_or_future_request',
+                        'duplicate_request','unknown_lock','unlock_disabled','retained_request','payload_too_large',
+                        'not_connected','auth_failed'].includes(status) || (typeof status === 'string' && /^rejected_[0-9]{3}$/.test(status));
+                    await this.clearAnswering(allowed ? status : 'uncertain');
+                }
+                break;
+            }
             case 'unlock/result': {
                 const p = this.context.pending;
                 if (p && msg.value && msg.value.id === p.id) {
@@ -280,7 +345,35 @@ class BticinoC300x extends utils.Adapter {
         this.child.stdin.write(JSON.stringify({ action: part === 'learn.start' ? 'learn_start' : 'learn_stop' }) + '\n');
     }
 
+    async answeringCommand(id, state) {
+        if (!state || state.val !== true || state.ack !== false) return;
+        const part = id === this.namespace + '.settings.answeringMachineOn' ? 'settings.answeringMachineOn' : 'settings.answeringMachineOff';
+        const enabled = part.endsWith('On');
+        const reason = canAnswer(state, this.context);
+        if (reason !== 'ok') {
+            await this.setStateAsync(part,false,true);
+            if (!this.context.answeringPending) await this.setStateAsync('settings.answeringMachineResult', `rejected:${reason}`,true);
+            return;
+        }
+        // Reserve before first await; never overlap SIP MESSAGE transactions.
+        this.context.lastAnsweringTs = state.ts;
+        this.context.lastAnsweringAt = Date.now();
+        const req = signedAnsweringRequest(this.secret, enabled);
+        this.context.answeringPending = {id:req.id, timer:setTimeout(()=>this.clearAnswering().catch(()=>{}),30000)};
+        await this.setStateAsync(part,false,true);
+        const c = this.context;
+        if (!c.answeringPending || c.answeringPending.id !== req.id) return;
+        await this.setStateAsync('settings.answeringMachineResult','pending',true);
+        if (!c.answeringPending || c.answeringPending.id !== req.id) return;
+        if (!this.child || !c.online || !c.ready || c.stopping || c.learnEnabled || !c.answeringEnabled || (c.mode === 'hybridCloud' && !c.cloudOnline)) {
+            await this.clearAnswering('offline');
+            return;
+        }
+        this.child.stdin.write(JSON.stringify({action:'answering_machine',request:req})+'\n');
+    }
+
     async command(id, state) {
+        if ([this.namespace+'.settings.answeringMachineOn',this.namespace+'.settings.answeringMachineOff'].includes(id)) return this.answeringCommand(id,state);
         if (id === `${this.namespace}.learn.start` || id === `${this.namespace}.learn.stop`) return this.learnCommand(id, state);
         const localPart = id.startsWith(this.namespace + '.local.') ? id.slice(this.namespace.length + 7) : '';
         if (Object.hasOwn(LOCAL_BUTTONS, localPart)) {
@@ -296,7 +389,7 @@ class BticinoC300x extends utils.Adapter {
             return;
         }
         if (id !== `${this.namespace}.door.open` || !state || state.ack !== false || state.val !== true) return;
-        const reason = this.context.learnEnabled ? 'learning_mode' : canOpen(state, this.context);
+        const reason = this.context.learnEnabled ? 'learning_mode' : this.context.answeringPending ? 'busy' : canOpen(state, this.context);
         // Reserve before first await to avoid races from double clicks or a state replay.
         if (reason !== 'ok') {
             await this.setStateAsync('door.open', false, true);
@@ -327,6 +420,11 @@ class BticinoC300x extends utils.Adapter {
         this.context.online = false;
         this.context.ready = false;
         const wasUnlockPending = !!this.context.pending;
+        const wasAnsweringPending = !!this.context.answeringPending;
+        if (wasAnsweringPending) {
+            clearTimeout(this.context.answeringPending.timer);
+            this.context.answeringPending = null;
+        }
         if (this.context.pending) {
             clearTimeout(this.context.pending.timer);
             this.context.pending = null;
@@ -348,7 +446,9 @@ class BticinoC300x extends utils.Adapter {
         const settleStates = () => {
             stateTimer = setTimeout(finish, 1000);
             Promise.allSettled([
-                ...['info.connection', 'ring.active', 'door.open', 'door.enabled', 'learn.active', 'learn.start', 'learn.stop', 'info.localConnection', 'info.cloudConnection', 'ring.frontDoor', 'ring.apartmentDoor'].map(id =>
+                Promise.resolve().then(() => this.resetModeStates()),
+                ...(wasAnsweringPending ? [Promise.resolve().then(()=>this.setStateAsync('settings.answeringMachineResult','uncertain',true))] : []),
+                ...['info.connection', 'ring.active', 'door.open', 'door.enabled', 'learn.active', 'learn.start', 'learn.stop', 'info.localConnection', 'info.cloudConnection', 'ring.frontDoor', 'ring.apartmentDoor', 'settings.answeringMachineOn', 'settings.answeringMachineOff', 'settings.answeringMachineEnabled'].map(id =>
                     Promise.resolve().then(() => this.setStateAsync(id, false, true)))
             ]).then(finish);
         };

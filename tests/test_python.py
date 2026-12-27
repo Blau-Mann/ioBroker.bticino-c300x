@@ -151,3 +151,56 @@ class TestWorkerPipe(unittest.TestCase):
             self.assertEqual(result.returncode,2)
             self.assertEqual(json.loads(result.stdout)['code'],'provisioning_not_enabled')
             self.assertFalse((Path(d)/'state'/'sip.json').exists())
+
+class TestAnsweringMachine(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self):
+        cfg = {'topic_prefix':'bticino/300x','unlock_enabled':True,'command_secret':KEY.hex(),
+               'locks':LOCKS,'answering_enabled':True}
+        self.b = Bridge(cfg, None, dt.datetime.now(dt.timezone.utc)+dt.timedelta(days=90), transport_factory=FakePipe, sip_factory=FakeSIP)
+        self.b.on_pipe_connect()
+        self.b.sip_ready=True
+        self.b.sip.answering_machine_once = AsyncMock(return_value='accepted_unconfirmed')
+
+    def request(self, mode='off', stamp=None, topic='bticino/300x/answering/request'):
+        stamp = int(time.time()*1000) if stamp is None else stamp
+        return json.dumps({'id':RID,'issued_at':stamp,'lock':mode,'mac':command_signature(KEY,topic,RID,stamp,mode)}).encode()
+
+    async def test_exact_sip_controls_and_unconfirmed_result(self):
+        s=SimpleNamespace(_config=SimpleNamespace(recipient_user='c300x',domain='example.invalid'),send_control_once=AsyncMock(return_value='accepted'))
+        self.assertEqual(await SafeSIP.answering_machine_once(s,False),'accepted_unconfirmed')
+        self.assertEqual(await SafeSIP.answering_machine_once(s,True),'accepted_unconfirmed')
+        self.assertEqual([x.args[1] for x in s.send_control_once.await_args_list],['*8*92*##','*8*91*##'])
+        with self.assertRaises(ValueError):
+            await SafeSIP.answering_machine_once(s,'*8*19*20##')
+        self.assertEqual(s.send_control_once.await_count,2)
+
+    async def test_signed_once_no_optimistic_status(self):
+        self.b.on_answering_command(self.request(),False)
+        self.b.on_answering_command(self.request(),False)
+        await self.b.answering_task
+        self.b.sip.answering_machine_once.assert_awaited_once_with(False)
+        self.assertEqual(self.b.pipe.published[-1],('answering/result',{'id':RID,'status':'accepted_unconfirmed'},False))
+        self.assertFalse(any(p[0]=='settings/answering_machine' for p in self.b.pipe.published))
+
+    async def test_wrong_topic_invalid_action_stale_and_retained(self):
+        for req,retained in ((self.request(topic=TOPIC),False),(self.request('garage'),False),(self.request(stamp=int(time.time()*1000)-20000),False),(self.request(),True)):
+            self.b.on_answering_command(req,retained)
+        self.assertIsNone(self.b.answering_task)
+        self.b.sip.answering_machine_once.assert_not_awaited()
+
+    async def test_disabled_offline_stop(self):
+        self.b.answering_guard.enabled=False
+        self.b.on_answering_command(self.request(),False)
+        self.assertIsNone(self.b.answering_task)
+        self.b.answering_guard.enabled=True
+        self.b.sip_ready=False
+        self.b.on_answering_command(self.request(),False)
+        self.assertIsNone(self.b.answering_task)
+
+    async def test_door_and_voicemail_never_interleave(self):
+        self.b.on_answering_command(self.request('on'),False)
+        self.b.on_command(command(int(time.time()*1000)),False)
+        self.assertIsNone(self.b.unlock_task)
+        await self.b.answering_task
+        self.b.sip.answering_machine_once.assert_awaited_once_with(True)
+        self.b.sip.unlock_once.assert_not_awaited()

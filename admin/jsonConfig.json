@@ -105,7 +105,7 @@
     },
     "learnHint": {
       "type": "staticText",
-      "text": "Cloud: learn.start beobachtet 120 Sekunden. Lokal/Hybrid: local.learnDoor / learnFront / learnApartment, dann local.capture bei ready_sample1/2 und je einmal innerhalb von 30 Sekunden die entsprechende Taste betätigen. Bei unvollständiger zweiter Probe erneut local.capture. sampleDiagnostic erklärt das Ergebnis. Bei confirm_candidate prüfen und local.confirm betätigen. Nach Abschluss Lernmodus ausschalten; Cloud-Türöffner nur mit bestätigter Adresse und Typ freigeben.",
+      "text": "Cloud: learn.start beobachtet 120 Sekunden. Lokal/Hybrid: local.learnDoor / learnFront / learnApartment, dann local.capture bei ready_sample1/2 und je einmal innerhalb von 30 Sekunden die entsprechende Taste betätigen. Bei unvollständiger zweiter Probe erneut local.capture. sampleDiagnostic erklärt das Ergebnis. Bei confirm_candidate prüfen und local.confirm betätigen. Nach Abschluss Lernmodus ausschalten; Cloud-Türöffner nur mit bestätigter Adresse und Typ freigeben. Für weitere Rufsignaturen (z. B. Lautlos-Modus) local.addFrontVariant bzw. local.addApartmentVariant verwenden; bisherige Signaturen bleiben erhalten. Die ursprünglichen Lern-Taster ersetzen vorhandene Varianten.",
       "sm": 12,
       "newLine": true
     },
@@ -144,6 +144,25 @@
     "unlockEnabled": {
       "type": "checkbox",
       "label": "Cloud-Türöffner freigeben – Adresse geprüft, vor Ort getestet",
+      "sm": 12,
+      "newLine": true
+    },
+    "answeringHeader": {
+      "type": "header",
+      "text": "Anrufbeantworter (Cloud/SIP, experimentell)",
+      "size": 2,
+      "sm": 12,
+      "newLine": true
+    },
+    "answeringMachineEnabled": {
+      "type": "checkbox",
+      "label": "Steuerung des Anrufbeantworters ausdrücklich erlauben (Ein noch nicht am Gerät getestet)",
+      "sm": 12,
+      "newLine": true
+    },
+    "answeringHint": {
+      "type": "staticText",
+      "text": "Nur Cloud oder Hybrid mit Cloud-Türöffner; auch ohne freigegebenen Türöffner. Im Lernmodus gesperrt. Status nur aus lokalen Meldungen im Hybrid-/Lokalmodus; accepted_unconfirmed ist keine Zustandsbestätigung. Vor Ort prüfen.",
       "sm": 12,
       "newLine": true
     },

@@ -54,6 +54,14 @@ class SafeSIP(SIPClient):
             self.awaiting_message_id = None
             self._message_auth_event = None
 
+    async def answering_machine_once(self, enabled: bool) -> str:
+        """Only the fixed voicemail controls: OFF verified once; ON experimentally inferred from local trace."""
+        if type(enabled) is not bool:
+            raise ValueError("boolean_required")
+        target = f"sip:{self._config.recipient_user}@{self._config.domain}"
+        result = await self.send_control_once(target, "*8*91*##" if enabled else "*8*92*##")
+        return "accepted_unconfirmed" if result == "accepted" else result
+
     async def unlock_once(self, address: int, kind: str) -> str:
         """An accepted SIP reply is not a physical door-position confirmation."""
         if not self.is_healthy:
