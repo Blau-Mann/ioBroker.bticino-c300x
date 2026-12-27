@@ -1,0 +1,164 @@
+{
+  "type": "panel",
+  "items": {
+    "intro": {
+      "type": "staticText",
+      "text": "Inoffizieller Testadapter für Classe 300X. Ohne Firmware-Modifikation. Lokale Erkennung ist experimentell; keine Adresssuche durch Türöffnen.",
+      "newLine": true,
+      "sm": 12
+    },
+    "mode": {
+      "type": "select",
+      "label": "Verbindung",
+      "options": [
+        {
+          "value": "cloud",
+          "label": "Cloud (Klingel und Türöffner)"
+        },
+        {
+          "value": "hybridCloud",
+          "label": "Hybrid (Cloud-Türöffner, Cloud- und lokale Klingel)"
+        },
+        {
+          "value": "hybrid",
+          "label": "Hybrid (nur Empfang, ohne Türöffner)"
+        },
+        {
+          "value": "local",
+          "label": "Lokal (nur experimentelle Ruferkennung)"
+        }
+      ],
+      "sm": 12,
+      "newLine": true
+    },
+    "localHost": {
+      "type": "text",
+      "label": "Private IPv4-Adresse der Classe 300X (Hybrid/Lokal)",
+      "sm": 6,
+      "newLine": true
+    },
+    "localPassword": {
+      "type": "password",
+      "label": "OpenWebNet-Schlüssel (optional, sonst aus Door Entry Konto)",
+      "sm": 6,
+      "visible": false
+    },
+    "localHint": {
+      "type": "staticText",
+      "text": "Hybrid/Lokal: Nur passiver OpenWebNet-Empfang im privaten LAN. Türöffnen ausschließlich über Cloud/SIP in Cloud oder Hybrid mit Türöffner. Kein automatischer Fallback. Für die lokale Erkennung Lernmodus aktivieren.",
+      "sm": 12,
+      "newLine": true
+    },
+    "loginHeader": {
+      "type": "header",
+      "text": "BTicino Door Entry",
+      "size": 2,
+      "sm": 12
+    },
+    "email": {
+      "type": "text",
+      "label": "Door Entry E-Mail",
+      "sm": 6,
+      "newLine": true
+    },
+    "password": {
+      "type": "password",
+      "label": "Door Entry Passwort",
+      "sm": 6,
+      "visible": false
+    },
+    "provisionDevice": {
+      "type": "checkbox",
+      "label": "Ein zusätzliches SIP-Gerät in meinem BTicino-Konto anlegen erlauben (nur beim ersten Start)",
+      "sm": 12,
+      "newLine": true
+    },
+    "autoRenew": {
+      "type": "checkbox",
+      "label": "SIP-Zertifikat bei Adapterstart 30 Tage vor Ablauf automatisch verlängern",
+      "sm": 12,
+      "newLine": true
+    },
+    "plantId": {
+      "type": "text",
+      "label": "Plant-ID (nur bei mehreren Anlagen)",
+      "sm": 6,
+      "newLine": true
+    },
+    "gatewayId": {
+      "type": "text",
+      "label": "Gateway-ID (nur bei mehreren Gateways)",
+      "sm": 6
+    },
+    "learnHeader": {
+      "type": "header",
+      "text": "Passiver Lernmodus",
+      "size": 2,
+      "sm": 12,
+      "newLine": true
+    },
+    "learnEnabled": {
+      "type": "checkbox",
+      "label": "Passiven Lernmodus erlauben – Türöffner in ioBroker bleibt vollständig gesperrt",
+      "sm": 12,
+      "newLine": true
+    },
+    "learnHint": {
+      "type": "staticText",
+      "text": "Cloud: learn.start beobachtet 120 Sekunden. Lokal/Hybrid: local.learnDoor / learnFront / learnApartment, dann local.capture bei ready_sample1/2 und je einmal innerhalb von 30 Sekunden die entsprechende Taste betätigen. Bei unvollständiger zweiter Probe erneut local.capture. sampleDiagnostic erklärt das Ergebnis. Bei confirm_candidate prüfen und local.confirm betätigen. Nach Abschluss Lernmodus ausschalten; Cloud-Türöffner nur mit bestätigter Adresse und Typ freigeben.",
+      "sm": 12,
+      "newLine": true
+    },
+    "doorHeader": {
+      "type": "header",
+      "text": "Cloud-Türöffner – erst nach Test aktivieren",
+      "size": 2,
+      "sm": 12,
+      "newLine": true
+    },
+    "lockAddress": {
+      "type": "text",
+      "label": "Bestätigte OpenWebNet-WHERE-Adresse (kein Standardwert)",
+      "sm": 6,
+      "newLine": true
+    },
+    "lockType": {
+      "type": "select",
+      "label": "Bestätigter Befehlstyp",
+      "options": [
+        {
+          "value": "",
+          "label": "Nicht festgelegt"
+        },
+        {
+          "value": "A",
+          "label": "Typ A"
+        },
+        {
+          "value": "B",
+          "label": "Typ B"
+        }
+      ],
+      "sm": 6
+    },
+    "unlockEnabled": {
+      "type": "checkbox",
+      "label": "Cloud-Türöffner freigeben – Adresse geprüft, vor Ort getestet",
+      "sm": 12,
+      "newLine": true
+    },
+    "pythonHeader": {
+      "type": "header",
+      "text": "Linux / Python",
+      "size": 2,
+      "sm": 12,
+      "newLine": true
+    },
+    "pythonPath": {
+      "type": "text",
+      "label": "Absoluter Pfad zu Python 3.11+ (vorinstallierte Bibliotheken aiohttp und cryptography)",
+      "sm": 12,
+      "newLine": true
+    }
+  }
+}
