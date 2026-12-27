@@ -1,0 +1,677 @@
+{
+  "common": {
+    "name": "bticino-c300x",
+    "version": "0.2.3",
+    "titleLang": {
+      "de": "BTicino Classe 300X (Door Entry)",
+      "en": "BTicino Classe 300X (Door Entry)"
+    },
+    "desc": {
+      "de": "Inoffizielle Door-Entry-Anbindung ohne Firmware-Modifikation",
+      "en": "Unofficial Door Entry integration without firmware changes"
+    },
+    "authors": [
+      "Community contributors"
+    ],
+    "license": "MIT",
+    "platform": "Javascript/Node.js",
+    "mode": "daemon",
+    "compact": false,
+    "type": "communication",
+    "connectionType": "cloud",
+    "dataSource": "push",
+    "enabled": false,
+    "adminUI": {
+      "config": "json"
+    },
+    "icon": "bticino-c300x.png",
+    "keywords": [
+      "bticino",
+      "intercom",
+      "doorbell"
+    ],
+    "dependencies": [
+      {
+        "js-controller": ">=5.0.19"
+      }
+    ],
+    "globalDependencies": [
+      {
+        "admin": ">=6.0.0"
+      }
+    ],
+    "os": [
+      "linux"
+    ],
+    "stopTimeout": 65000,
+    "stopBeforeUpdate": true
+  },
+  "native": {
+    "email": "",
+    "password": "",
+    "provisionDevice": false,
+    "autoRenew": true,
+    "plantId": "",
+    "gatewayId": "",
+    "pythonPath": "/usr/bin/python3",
+    "unlockEnabled": false,
+    "lockAddress": "",
+    "lockType": "",
+    "learnEnabled": false,
+    "mode": "cloud",
+    "localHost": "",
+    "localPassword": ""
+  },
+  "encryptedNative": [
+    "email",
+    "password",
+    "localPassword"
+  ],
+  "protectedNative": [
+    "email",
+    "password",
+    "localPassword"
+  ],
+  "objects": [],
+  "instanceObjects": [
+    {
+      "_id": "info",
+      "type": "channel",
+      "common": {
+        "name": "Information"
+      },
+      "native": {}
+    },
+    {
+      "_id": "ring",
+      "type": "channel",
+      "common": {
+        "name": "Klingel"
+      },
+      "native": {}
+    },
+    {
+      "_id": "door",
+      "type": "channel",
+      "common": {
+        "name": "Türöffner"
+      },
+      "native": {}
+    },
+    {
+      "_id": "info.connection",
+      "type": "state",
+      "common": {
+        "name": "Verbindung (Cloud oder lokal)",
+        "type": "boolean",
+        "role": "indicator.connected",
+        "read": true,
+        "write": false,
+        "def": false
+      },
+      "native": {}
+    },
+    {
+      "_id": "info.status",
+      "type": "state",
+      "common": {
+        "name": "Verbindungsstatus / Diagnose",
+        "type": "string",
+        "role": "text",
+        "read": true,
+        "write": false,
+        "def": "initializing"
+      },
+      "native": {}
+    },
+    {
+      "_id": "info.certificateExpires",
+      "type": "state",
+      "common": {
+        "name": "Zertifikat gültig bis",
+        "type": "string",
+        "role": "text",
+        "read": true,
+        "write": false,
+        "def": ""
+      },
+      "native": {}
+    },
+    {
+      "_id": "ring.active",
+      "type": "state",
+      "common": {
+        "name": "Klingelt",
+        "type": "boolean",
+        "role": "indicator",
+        "read": true,
+        "write": false,
+        "def": false
+      },
+      "native": {}
+    },
+    {
+      "_id": "ring.last",
+      "type": "state",
+      "common": {
+        "name": "Letztes Klingeln (Unix ms)",
+        "type": "number",
+        "role": "value.time",
+        "read": true,
+        "write": false,
+        "def": 0
+      },
+      "native": {}
+    },
+    {
+      "_id": "ring.event",
+      "type": "state",
+      "common": {
+        "name": "Klingelereignis (JSON)",
+        "type": "string",
+        "role": "json",
+        "read": true,
+        "write": false,
+        "def": ""
+      },
+      "native": {}
+    },
+    {
+      "_id": "door.enabled",
+      "type": "state",
+      "common": {
+        "name": "Türöffner freigegeben",
+        "type": "boolean",
+        "role": "indicator",
+        "read": true,
+        "write": false,
+        "def": false
+      },
+      "native": {}
+    },
+    {
+      "_id": "door.open",
+      "type": "state",
+      "common": {
+        "name": "Haustür öffnen",
+        "type": "boolean",
+        "role": "button",
+        "read": true,
+        "write": true,
+        "def": false
+      },
+      "native": {}
+    },
+    {
+      "_id": "door.result",
+      "type": "state",
+      "common": {
+        "name": "Ergebnis Türöffner (keine Türpositionsmessung)",
+        "type": "string",
+        "role": "text",
+        "read": true,
+        "write": false,
+        "def": "idle"
+      },
+      "native": {}
+    },
+    {
+      "_id": "info.diagnostic",
+      "type": "state",
+      "common": {
+        "name": "SIP TLS / Netzwerkdiagnose",
+        "type": "string",
+        "role": "text",
+        "read": true,
+        "write": false,
+        "def": ""
+      },
+      "native": {}
+    },
+    {
+      "_id": "learn",
+      "type": "channel",
+      "common": {
+        "name": "Türöffner-Lernmodus · nur passiv"
+      },
+      "native": {}
+    },
+    {
+      "_id": "learn.start",
+      "type": "state",
+      "common": {
+        "name": "Lernfenster starten (120 Sekunden)",
+        "type": "boolean",
+        "role": "button",
+        "read": true,
+        "write": true,
+        "def": false
+      },
+      "native": {}
+    },
+    {
+      "_id": "learn.stop",
+      "type": "state",
+      "common": {
+        "name": "Lernfenster beenden",
+        "type": "boolean",
+        "role": "button",
+        "read": true,
+        "write": true,
+        "def": false
+      },
+      "native": {}
+    },
+    {
+      "_id": "learn.active",
+      "type": "state",
+      "common": {
+        "name": "Passives Lernfenster aktiv",
+        "type": "boolean",
+        "role": "indicator",
+        "read": true,
+        "write": false,
+        "def": false
+      },
+      "native": {}
+    },
+    {
+      "_id": "learn.status",
+      "type": "state",
+      "common": {
+        "name": "Lernstatus (Kandidaten müssen bestätigt werden)",
+        "type": "string",
+        "role": "text",
+        "read": true,
+        "write": false,
+        "def": "disabled"
+      },
+      "native": {}
+    },
+    {
+      "_id": "learn.address",
+      "type": "state",
+      "common": {
+        "name": "Beobachtete WHERE-Adresse (unbestätigt)",
+        "type": "string",
+        "role": "text",
+        "read": true,
+        "write": false,
+        "def": ""
+      },
+      "native": {}
+    },
+    {
+      "_id": "learn.type",
+      "type": "state",
+      "common": {
+        "name": "Beobachteter Befehlstyp (unbestätigt)",
+        "type": "string",
+        "role": "text",
+        "read": true,
+        "write": false,
+        "def": ""
+      },
+      "native": {}
+    },
+    {
+      "_id": "learn.candidates",
+      "type": "state",
+      "common": {
+        "name": "Beobachtete Kandidaten (JSON, unbestätigt)",
+        "type": "string",
+        "role": "json",
+        "read": true,
+        "write": false,
+        "def": "[]"
+      },
+      "native": {}
+    },
+    {
+      "_id": "learn.received",
+      "type": "state",
+      "common": {
+        "name": "Anzahl empfangener MESSAGE/INFO/NOTIFY im Lernfenster",
+        "type": "number",
+        "role": "value",
+        "read": true,
+        "write": false,
+        "def": 0
+      },
+      "native": {}
+    },
+    {
+      "_id": "learn.last",
+      "type": "state",
+      "common": {
+        "name": "Letzter passender Empfang (Unix ms)",
+        "type": "number",
+        "role": "value.time",
+        "read": true,
+        "write": false,
+        "def": 0
+      },
+      "native": {}
+    },
+    {
+      "_id": "local",
+      "type": "channel",
+      "common": {
+        "name": "Lokales OpenWebNet"
+      },
+      "native": {}
+    },
+    {
+      "_id": "info.localConnection",
+      "type": "state",
+      "common": {
+        "name": "Lokales OpenWebNet verbunden",
+        "type": "boolean",
+        "role": "indicator.connected",
+        "read": true,
+        "write": false,
+        "def": false
+      },
+      "native": {}
+    },
+    {
+      "_id": "info.cloudConnection",
+      "type": "state",
+      "common": {
+        "name": "Door Entry Cloud verbunden",
+        "type": "boolean",
+        "role": "indicator.connected",
+        "read": true,
+        "write": false,
+        "def": false
+      },
+      "native": {}
+    },
+    {
+      "_id": "ring.frontDoor",
+      "type": "state",
+      "common": {
+        "name": "Haustürklingel",
+        "type": "boolean",
+        "role": "indicator",
+        "read": true,
+        "write": false,
+        "def": false
+      },
+      "native": {}
+    },
+    {
+      "_id": "ring.apartmentDoor",
+      "type": "state",
+      "common": {
+        "name": "Wohnungstürklingel (experimentell)",
+        "type": "boolean",
+        "role": "indicator",
+        "read": true,
+        "write": false,
+        "def": false
+      },
+      "native": {}
+    },
+    {
+      "_id": "local.frontLearned",
+      "type": "state",
+      "common": {
+        "name": "Haustürklingel gelernt",
+        "type": "boolean",
+        "role": "indicator",
+        "read": true,
+        "write": false,
+        "def": false
+      },
+      "native": {}
+    },
+    {
+      "_id": "local.apartmentLearned",
+      "type": "state",
+      "common": {
+        "name": "Wohnungstürklingel gelernt",
+        "type": "boolean",
+        "role": "indicator",
+        "read": true,
+        "write": false,
+        "def": false
+      },
+      "native": {}
+    },
+    {
+      "_id": "ring.lastFrontDoor",
+      "type": "state",
+      "common": {
+        "name": "Letzter Haustürruf",
+        "type": "number",
+        "role": "value.time",
+        "read": true,
+        "write": false,
+        "def": 0
+      },
+      "native": {}
+    },
+    {
+      "_id": "ring.lastApartmentDoor",
+      "type": "state",
+      "common": {
+        "name": "Letzter Wohnungsruf",
+        "type": "number",
+        "role": "value.time",
+        "read": true,
+        "write": false,
+        "def": 0
+      },
+      "native": {}
+    },
+    {
+      "_id": "local.learnDoor",
+      "type": "state",
+      "common": {
+        "name": "Türöffner lernen",
+        "type": "boolean",
+        "role": "button",
+        "read": true,
+        "write": true,
+        "def": false
+      },
+      "native": {}
+    },
+    {
+      "_id": "local.learnFront",
+      "type": "state",
+      "common": {
+        "name": "Haustürklingel lernen",
+        "type": "boolean",
+        "role": "button",
+        "read": true,
+        "write": true,
+        "def": false
+      },
+      "native": {}
+    },
+    {
+      "_id": "local.learnApartment",
+      "type": "state",
+      "common": {
+        "name": "Wohnungstürklingel lernen",
+        "type": "boolean",
+        "role": "button",
+        "read": true,
+        "write": true,
+        "def": false
+      },
+      "native": {}
+    },
+    {
+      "_id": "local.capture",
+      "type": "state",
+      "common": {
+        "name": "Nächste Probe aufnehmen",
+        "type": "boolean",
+        "role": "button",
+        "read": true,
+        "write": true,
+        "def": false
+      },
+      "native": {}
+    },
+    {
+      "_id": "local.confirm",
+      "type": "state",
+      "common": {
+        "name": "Kandidat bestätigen",
+        "type": "boolean",
+        "role": "button",
+        "read": true,
+        "write": true,
+        "def": false
+      },
+      "native": {}
+    },
+    {
+      "_id": "local.cancel",
+      "type": "state",
+      "common": {
+        "name": "Lernen abbrechen",
+        "type": "boolean",
+        "role": "button",
+        "read": true,
+        "write": true,
+        "def": false
+      },
+      "native": {}
+    },
+    {
+      "_id": "local.learnStatus",
+      "type": "state",
+      "common": {
+        "name": "Lernstatus",
+        "type": "string",
+        "role": "text",
+        "read": true,
+        "write": false,
+        "def": ""
+      },
+      "native": {}
+    },
+    {
+      "_id": "local.learnKind",
+      "type": "state",
+      "common": {
+        "name": "Lernziel",
+        "type": "string",
+        "role": "text",
+        "read": true,
+        "write": false,
+        "def": ""
+      },
+      "native": {}
+    },
+    {
+      "_id": "local.candidateAddress",
+      "type": "state",
+      "common": {
+        "name": "Erkannte Adresse (unbestätigt)",
+        "type": "string",
+        "role": "text",
+        "read": true,
+        "write": false,
+        "def": ""
+      },
+      "native": {}
+    },
+    {
+      "_id": "local.candidateType",
+      "type": "state",
+      "common": {
+        "name": "Erkannter Befehlstyp (unbestätigt)",
+        "type": "string",
+        "role": "text",
+        "read": true,
+        "write": false,
+        "def": ""
+      },
+      "native": {}
+    },
+    {
+      "_id": "local.learnedAddress",
+      "type": "state",
+      "common": {
+        "name": "Bestätigte Adresse",
+        "type": "string",
+        "role": "text",
+        "read": true,
+        "write": false,
+        "def": ""
+      },
+      "native": {}
+    },
+    {
+      "_id": "local.learnedType",
+      "type": "state",
+      "common": {
+        "name": "Bestätigter Befehlstyp",
+        "type": "string",
+        "role": "text",
+        "read": true,
+        "write": false,
+        "def": ""
+      },
+      "native": {}
+    },
+    {
+      "_id": "local.candidateCount",
+      "type": "state",
+      "common": {
+        "name": "Anzahl erkannter Rufmerkmale",
+        "type": "number",
+        "role": "value",
+        "read": true,
+        "write": false,
+        "def": 0
+      },
+      "native": {}
+    },
+    {
+      "_id": "local.sampleDiagnostic",
+      "type": "state",
+      "common": {
+        "name": "Letzte Lernprobe: Diagnose",
+        "type": "string",
+        "role": "text",
+        "read": true,
+        "write": false,
+        "def": ""
+      },
+      "native": {}
+    },
+    {
+      "_id": "local.sampleFrames",
+      "type": "state",
+      "common": {
+        "name": "Passende Meldungen in letzter Probe",
+        "type": "number",
+        "role": "value",
+        "read": true,
+        "write": false,
+        "def": 0
+      },
+      "native": {}
+    },
+    {
+      "_id": "local.sampleMatches",
+      "type": "state",
+      "common": {
+        "name": "Erfolgreiche unabhängige Proben",
+        "type": "number",
+        "role": "value",
+        "read": true,
+        "write": false,
+        "def": 0
+      },
+      "native": {}
+    }
+  ]
+}

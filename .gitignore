@@ -1,0 +1,16 @@
+node_modules/
+*.tgz
+*.zip
+__pycache__/
+*.pyc
+.venv/
+private/
+sip.json
+.env
+*.pem
+
+openwebnet.json
+local-profile.json
+*.pcap
+*.pcapng
+*.eth

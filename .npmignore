@@ -1,0 +1,15 @@
+.git/
+.github/
+tests/
+__pycache__/
+**/__pycache__/
+*.pyc
+private/
+.env
+*.pem
+
+openwebnet.json
+local-profile.json
+*.pcap
+*.pcapng
+*.eth
