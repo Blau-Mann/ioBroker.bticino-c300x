@@ -144,3 +144,109 @@ test('local probe diagnostics are allowlisted and counts bounded',async()=>{
     assert.equal(a.writes.length,n);
     assert.deepEqual(a.writes.map(x=>[x.id,x.val]),[['local.sampleDiagnostic','no_door_frames'],['local.sampleFrames',0],['local.sampleMatches',1]]);
 });
+
+test('adding apartment signal variant is passive and counts are bounded', async()=>{
+    const a=create(); a.context={...a.context,mode:'hybridCloud',learnEnabled:true,ready:true,online:true,localOnline:true,acceptAfter:Date.now()-1};
+    const sent=[]; a.child={stdin:{write:v=>sent.push(JSON.parse(v))}};
+    const command={val:true,ack:false,ts:Date.now()};
+    await a.command(`${a.namespace}.local.addApartmentVariant`,command);
+    await a.command(`${a.namespace}.local.addApartmentVariant`,command);
+    await a.command(`${a.namespace}.door.open`,command);
+    assert.deepEqual(sent,[{action:'local_learn',kind:'apartment_variant'}]);
+    await a.handle({event:'state',part:'local/apartment_signature_count',value:2});
+    await a.handle({event:'state',part:'local/sample_ignored',value:6});
+    await a.handle({event:'state',part:'local/learn_kind',value:'apartment_variant'});
+    const n=a.writes.length;
+    await a.handle({event:'state',part:'local/apartment_signature_count',value:5});
+    await a.handle({event:'state',part:'local/sample_ignored',value:101});
+    assert.equal(a.writes.length,n);
+    assert.deepEqual(a.writes.slice(-3).map(x=>[x.id,x.val]),[['local.apartmentSignatureCount',2],['local.sampleIgnored',6],['local.learnKind','apartment_variant']]);
+});
+
+test('mode notifications are read-only, allowlisted and invalidated on local disconnect', async()=>{
+    const a=create();
+    const update=async(part,value)=>a.handle({event:'state',part,value});
+    await a.resetModeStates();
+    assert.deepEqual(a.writes.map(x=>[x.id,x.val,x.ack]), [
+        ['settings.studioMode','unknown',true],['settings.silentMode','unknown',true],['settings.answeringMachine','unknown',true]
+    ]);
+    await update('settings/studio_mode','on');
+    assert.equal(a.writes.length,3);
+    await update('status/local_online',true);
+    for(const [part,id] of [['settings/studio_mode','settings.studioMode'],['settings/silent_mode','settings.silentMode'],['settings/answering_machine','settings.answeringMachine']]){
+        for(const value of ['on','off']){
+            await update(part,value);
+            assert.deepEqual(a.writes.at(-1),{id,val:value,ack:true});
+        }
+    }
+    const n=a.writes.length;
+    await update('settings/studio_mode',true);
+    await update('settings/silent_mode','raw invalid');
+    assert.equal(a.writes.length,n);
+    const sent=[]; a.child={stdin:{write:v=>sent.push(v)}};
+    await a.command(a.namespace+'.settings.studioMode',{val:'on',ack:false,ts:Date.now()});
+    await a.command(a.namespace+'.settings.silentMode',{val:true,ack:false,ts:Date.now()});
+    assert.equal(sent.length,0);
+    await update('status/local_online',false);
+    for(const id of ['settings.studioMode','settings.silentMode']){
+        assert.deepEqual(a.writes.filter(x=>x.id===id).at(-1),{id,val:'unknown',ack:true});
+    }
+});
+test('settings object definitions are read-only and unknown by default',()=>{
+    const d=require('../io-package.json');
+    for(const id of ['settings.studioMode','settings.silentMode']){
+        const obj=d.instanceObjects.find(x=>x._id===id);
+        assert.equal(obj.common.write,false);
+        assert.equal(obj.common.read,true);
+        assert.equal(obj.common.def,'unknown');
+    }
+});
+
+test('answering machine: opt-in, explicit fresh buttons, signed separate action, no optimistic status', async()=>{
+    const a=create(); a.context={...a.context,mode:'hybridCloud',answeringEnabled:true,ready:true,online:true,cloudOnline:true,localOnline:true,acceptAfter:Date.now()-1};
+    a.secret='ab'.repeat(32); const sent=[]; a.child={stdin:{write:v=>sent.push(JSON.parse(v))}};
+    const state={val:true,ack:false,ts:Date.now()};
+    await a.command(a.namespace+'.settings.answeringMachineOn',{...state,ack:true});
+    await a.command(a.namespace+'.settings.answeringMachineOff',{...state,ts:state.ts-20000});
+    assert.equal(sent.length,0);
+    await a.command(a.namespace+'.settings.answeringMachineOff',state);
+    await a.command(a.namespace+'.settings.answeringMachineOn',state);
+    assert.equal(sent.length,1);
+    assert.equal(sent[0].action,'answering_machine');
+    assert.equal(sent[0].request.lock,'off');
+    const req=sent[0].request;
+    const {signedRequest}=require('../lib/safety');
+    assert.notEqual(req.mac,signedRequest(a.secret,req.issued_at,req.id).mac);
+    assert.equal(a.context.answeringPending.id,req.id);
+    await a.handle({event:'state',part:'answering/result',value:{id:req.id,status:'accepted_unconfirmed'}});
+    assert.equal(a.context.answeringPending,null);
+    assert.ok(a.writes.some(x=>x.id==='settings.answeringMachineResult' && x.val==='accepted_unconfirmed'));
+    assert.equal(a.writes.some(x=>x.id==='settings.answeringMachine' && x.val==='off'),false);
+    await a.handle({event:'state',part:'settings/answering_machine',value:'off'});
+    assert.ok(a.writes.some(x=>x.id==='settings.answeringMachine' && x.val==='off'));
+    await a.handle({event:'state',part:'status/local_online',value:false});
+    assert.ok(a.writes.some(x=>x.id==='settings.answeringMachine' && x.val==='unknown'));
+});
+
+test('answering controls cannot run offline, disabled, in learning mode, legacy hybrid or during a door transaction',async()=>{
+    for (const flags of [
+        {answeringEnabled:false},{cloudOnline:false},{learning:true,learnEnabled:true},
+        {mode:'hybrid'},{mode:'local'},{pending:{id:'door'}}]){
+        const a=create(); a.context={...a.context,mode:'hybridCloud',answeringEnabled:true,ready:true,online:true,cloudOnline:true,acceptAfter:Date.now()-1,...flags};
+        const sent=[]; a.child={stdin:{write:v=>sent.push(v)}}; a.secret='ab'.repeat(32);
+        await a.command(a.namespace+'.settings.answeringMachineOn',{val:true,ack:false,ts:Date.now()});
+        assert.equal(sent.length,0);
+    }
+});
+test('answering command serializes door transaction and disconnect clears pending',async()=>{
+    const a=create(); a.context={...a.context,mode:'hybridCloud',enabled:true,doorAllowed:true,answeringEnabled:true,ready:true,online:true,cloudOnline:true,acceptAfter:Date.now()-1};
+    const sent=[]; a.child={stdin:{write:v=>sent.push(JSON.parse(v))}}; a.secret='ab'.repeat(32);
+    const state={val:true,ack:false,ts:Date.now()};
+    await a.command(a.namespace+'.settings.answeringMachineOn',state);
+    await a.command(a.namespace+'.door.open',state);
+    assert.equal(sent.length,1);
+    assert.equal(sent[0].request.lock,'on');
+    await a.handle({event:'state',part:'status/cloud_online',value:false});
+    assert.equal(a.context.answeringPending,null);
+    assert.ok(a.writes.some(x=>x.id==='settings.answeringMachineResult'&&x.val==='uncertain'));
+});
