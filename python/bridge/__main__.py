@@ -123,7 +123,8 @@ async def run():
                 locks["haustuer"] = {"address": int(address), "type": kind}
             sip, expiry = await setup(cfg)
             service = Bridge({"topic_prefix": "bticino/300x", "unlock_enabled": enabled,
-                              "command_secret": cfg["secret"], "locks": locks, "learn_enabled": learn_enabled}, sip, expiry)
+                              "command_secret": cfg["secret"], "locks": locks, "learn_enabled": learn_enabled,
+                              "answering_enabled": cfg.get("answering_enabled") is True and not learn_enabled}, sip, expiry)
         else:
             host, key, identity = None, None, None
             try:
@@ -168,6 +169,8 @@ async def run():
                         return
                     if message.get("action") == "unlock" and not service.stop_event.is_set():
                         service.on_command(json.dumps(message["request"]).encode(), False)
+                    if message.get("action") == "answering_machine" and not service.stop_event.is_set():
+                        service.on_answering_command(json.dumps(message["request"]).encode(), False)
                     if message.get("action") == "learn_start":
                         service.learn_start()
                     if message.get("action") == "learn_stop":
