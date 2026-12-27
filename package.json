@@ -1,6 +1,6 @@
 {
   "name": "iobroker.bticino-c300x",
-  "version": "0.2.3",
+  "version": "0.2.6",
   "description": "Unofficial native ioBroker adapter for BTicino Classe 300X (Door Entry cloud and local OpenWebNet)",
   "main": "main.js",
   "license": "MIT",
@@ -38,5 +38,13 @@
   ],
   "os": [
     "linux"
-  ]
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Blau-Mann/ioBroker.bticino-c300x.git"
+  },
+  "homepage": "https://github.com/Blau-Mann/ioBroker.bticino-c300x",
+  "bugs": {
+    "url": "https://github.com/Blau-Mann/ioBroker.bticino-c300x/issues"
+  }
 }

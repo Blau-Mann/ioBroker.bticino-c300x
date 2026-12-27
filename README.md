@@ -1,6 +1,6 @@
 # ioBroker.bticino-c300x
 
-**Version 0.2.3 – inoffizieller Alpha-Adapter. Türöffnen ausschließlich über Cloud/SIP; lokale Ruferkennung experimentell.**
+**Version 0.2.6 – inoffizieller Alpha-Adapter. Türöffnen ausschließlich über Cloud/SIP; lokale Ruferkennung experimentell.**
 
 Ein eigenständiger ioBroker-Adapter für die ältere BTicino Classe 300X13E mit der Door Entry App, insbesondere Firmware 1.7.19. Er nutzt wahlweise die bestehende BTicino-Cloud mit einem zusätzlichen SIP-Gerät, eine lokale OpenWebNet-Verbindung (TCP 20000) oder beide im Hybridbetrieb. Kein Home Assistant, kein MQTT, kein zusätzliches ioBroker-Skript und keine Firmware-Modifikation. Ein von ioBroker gestarteter, interner Python-Prozess übernimmt SIP und OpenWebNet; die Kommunikation erfolgt nur über eine lokale anonyme Prozess-Pipe. Es wird kein zusätzlicher Webserver oder öffentlicher Port geöffnet.
 
@@ -8,6 +8,8 @@ Ein eigenständiger ioBroker-Adapter für die ältere BTicino Classe 300X13E mit
 
 - Klingelerkennung: Zustand, Zeitstempel und JSON-Ereignis
 - Türöffner über BTicino Cloud/SIP mit ausdrücklich bestätigter Adresse; lokales OpenWebNet-Monitoring ist rein passiv und SHA-256-authentifiziert
+- Passiv beobachteter Studio-, Lautlos- und Anrufbeantworter-Status im Hybrid-/Lokalmodus
+- Optionaler Cloud-/SIP-Anrufbeantworter: Aus einmal praktisch getestet, Ein experimentell; vollständig getrennt vom Türöffner
 - Getrennte lokale und Cloud-Verbindungsanzeige; experimentelle Haustür- und Wohnungstürklingel-Erkennung im LAN
 - Türklingel/Türöffner als normale ioBroker-Datenpunkte; VIS kann direkt darauf zugreifen
 - Verschlüsselte und geschützte Zugangsdaten über die ioBroker-Instanzeinstellungen
@@ -36,10 +38,10 @@ sudo apt install python3 python3-aiohttp python3-cryptography
 
 Falls die Distribution keine passenden Python-Pakete anbietet, alternativ in einem privaten virtuellen Python-Environment die Abhängigkeiten installieren (`python/requirements.txt`) und in der Instanzkonfiguration den absoluten Interpreterpfad auswählen. Der ioBroker-Dienstbenutzer muss das Environment ausführen dürfen. Keine zweite ioBroker-Instanz ist dafür erforderlich.
 
-Die Paketdatei `iobroker.bticino-c300x-0.2.3.tgz` auf den ioBroker-Host kopieren. Für die Installation aus einem lokalen Archiv unterstützt die ioBroker-CLI je nach Version eine URL/Dateiquelle. Zuerst `iobroker help url` prüfen. Beispiel für unterstützte Controller-Versionen:
+Die Paketdatei `iobroker.bticino-c300x-0.2.6.tgz` auf den ioBroker-Host kopieren. Für die Installation aus einem lokalen Archiv unterstützt die ioBroker-CLI je nach Version eine URL/Dateiquelle. Zuerst `iobroker help url` prüfen. Beispiel für unterstützte Controller-Versionen:
 
 ```bash
-iobroker url /tmp/iobroker.bticino-c300x-0.2.3.tgz bticino-c300x
+iobroker url /tmp/iobroker.bticino-c300x-0.2.6.tgz bticino-c300x
 iobroker add bticino-c300x
 ```
 
@@ -76,12 +78,29 @@ Für eine bestehende funktionierende Cloud-Installation ist Hybrid mit Cloud-Tü
 
 Eine Lernprobe endet nach 30 Sekunden, Warte- und Bestätigungsphasen nach 120 Sekunden; `local.cancel` oder ein Verbindungsabbruch verwerfen unbestätigte Daten. Bei einer fehlenden oder unvollständigen zweiten Probe bleibt die erste bis zu drei Wiederholungen erhalten; `ready_sample2` signalisiert, dass erneut `local.capture` betätigt werden kann. `local.sampleDiagnostic` zeigt den Grund, `local.sampleFrames` die Zahl passender Meldungen, `local.sampleMatches` die Zahl gültiger Proben. Widersprüchliche Adressen/Typen und mehrere Aktivierungszyklen werden weiterhin abgelehnt. Bei `no_unique_match` oder `samples_differ` neu starten; bereits bestätigte Profile werden erst durch erneute erfolgreiche Bestätigung überschrieben. Während des gesamten Lernmodus ist jede ioBroker-Türöffnung gesperrt.
 
+### Zusätzliche Rufsignaturen (z. B. Lautlos-Modus)
+
+Ab 0.2.4 kann eine Klingel bis zu vier unabhängig bestätigte Rufsignaturen besitzen. Bereits gelernte Signaturen werden beim Upgrade unverändert gelesen. Eine abweichende Signatur wird **zusätzlich** gespeichert; die normale Klingel bleibt dabei erhalten:
+
+1. Den gewünschten Betriebszustand (z. B. Lautlos) am Gerät einstellen. Passiven Lernmodus aktivieren und `info.localConnection = true` kontrollieren.
+2. Für die Wohnungstürklingel `local.addApartmentVariant`, für die Haustürklingel `local.addFrontVariant` betätigen. Bei `ready_sample1` bzw. `ready_sample2` `local.capture` betätigen und jeweils genau einmal die betreffende Klingel betätigen; keine weiteren Geräte bedienen. Je Probe werden 30 Sekunden aufgezeichnet.
+3. Nur bei `confirm_candidate` bestätigen. `local.apartmentSignatureCount` bzw. `local.frontSignatureCount` zeigt die Anzahl erhaltener Varianten; identische Signaturen werden nicht doppelt gespeichert. Bei `no_unique_match` oder `samples_differ` bleibt das vorhandene Profil erhalten. Die ursprünglichen Taster `local.learnApartment` / `local.learnFront` ersetzen dagegen alle bisherigen Signaturen des jeweiligen Klingeltyps nach Bestätigung.
+4. Lernmodus ausschalten und den vorherigen Betriebsmodus/Freigaben wiederherstellen. Beide Rufzustände und die jeweils andere Klingel separat testen. Die bestehenden Ereignis-Datenpunkte bleiben unverändert.
+
+Die alternative Signatur wird nur aus zwei übereinstimmenden passiven Messungen ermittelt; für eine andere Installation oder den Lautlos-Modus wird kein bestimmtes Protokollsignal vorausgesetzt. `local.sampleIgnored` zählt während der letzten Rufprobe empfangene WHO-7/8-Meldungen, die der vorhandene Filter nicht als Lernkandidaten erkennt (inklusive Statusmeldungen). Der Zähler veröffentlicht keine Rohtelegramme. Wenn keine geeigneten Meldungen im Lautlos-Modus ankommen, ist diese Variante mit dem bisherigen Filter nicht anlernbar. Dann ist eine getrennte passive Analyse erforderlich; kein pauschales Melden aller Busereignisse.
+
+Vor dem Upgrade das private Profil sichern. Sobald zusätzliche Varianten bestätigt wurden, muss für einen Downgrade auf 0.2.3 das frühere Profil wiederhergestellt werden, da die ältere Version das erweiterte Format nicht kennt. Keine privaten Profile auf GitHub veröffentlichen.
+
 ### Lokale Datenpunkte (unter bticino-c300x.0)
 
 | Datenpunkt | Bedeutung |
 |---|---|
 | `info.localConnection` / `info.cloudConnection` | Getrennte Verbindungsmeldungen; `info.connection` im Hybridbetrieb mindestens eine Verbindung verfügbar |
+| `settings.studioMode` / `settings.silentMode` | Nur lesbar: zuletzt empfangener Status (`on`, `off`, `unknown`) |
 | `local.learnDoor`, `local.learnFront`, `local.learnApartment` | Lernziel auswählen |
+| `local.addFrontVariant` / `local.addApartmentVariant` | Zusätzliche Rufsignatur anlernen, ohne bisherige zu ersetzen |
+| `local.frontSignatureCount` / `local.apartmentSignatureCount` | Anzahl gespeicherter Signaturen je Klingeltyp (0–4) |
+| `local.sampleIgnored` | Nicht klassifizierte WHO-7/8-Meldungen der letzten Rufprobe (nur Anzahl) |
 | `local.capture` / `local.confirm` / `local.cancel` | Probe aufnehmen / bestätigen / abbrechen |
 | `local.learnStatus` / `local.learnKind` | Lernfortschritt / Lernziel |
 | `local.candidateAddress` / `local.candidateType` | Unbestätigter Adresskandidat und Typ |
@@ -92,9 +111,29 @@ Eine Lernprobe endet nach 30 Sekunden, Warte- und Bestätigungsphasen nach 120 S
 | `ring.lastFrontDoor` / `ring.lastApartmentDoor` | Letzter erkennbarer Ruf (Unix ms) |
 | `door.open` / `door.result` | Unverändert: Taster und Ergebnis |
 
+**Studio und Lautlos (ab 0.2.5):** Auf Firmware 1.7.19 wurden die Statusmeldungen beim manuellen Umschalten beobachtet. Beide Datenpunkte sind rein lesend. Nach Adapterstart und erkanntem Verlust der lokalen Verbindung ist der Wert `unknown`, bis die nächste passende Statusmeldung empfangen wird; es erfolgt keine aktive Statusabfrage. Das Umschalten über ioBroker ist nicht unterstützt. Ein Test mit der Studio-Aus-Statusmeldung als Befehl änderte den Gerätezustand nicht. Der Adapter löst keine automatischen Türöffnungen aus.
+
 `accepted` bedeutet, dass Aktivierung und Freigabe per SIP bestätigt wurden, nicht dass ein physischer Türkontakt offen meldet. Bei unklarer Übertragung erfolgt kein weiterer Aktivierungsbefehl. TCP-Keepalive unterstützt die Erkennung von Verbindungsabbrüchen, ist aber keine Garantie für jederzeitige Erreichbarkeit.
 
 Die lokale OpenWebNet-Verbindung authentifiziert beide Seiten mit SHA-256, verschlüsselt jedoch nach der Anmeldung den Busverkehr nicht. Nur im vertrauenswürdigen LAN betreiben. Bei einem geänderten Schlüssel oder einer geänderten IP kann die erneute Bestätigung erforderlich werden. Bei einem rotierten Schlüssel den aktuellen autorisierten Schlüssel manuell hinterlegen oder bei gestopptem Adapter den privaten Schlüsselcache nach Backup entfernen und erneut abrufen. Keine privaten Dateien in ein Git-Repository kopieren.
+
+## Anrufbeantworter (ab 0.2.6, experimentell)
+
+Die Aktivierungs- und Deaktivierungsmeldungen wurden auf Firmware 1.7.19 beobachtet. Ein separater SIP-Test hat den Anrufbeantworter tatsächlich **ausgeschaltet**. Das Einschalten über SIP und der integrierte Adapterablauf sind noch nicht an einer realen Anlage getestet. Die Statusauswertung beruht auf beobachteten lokalen Meldungen, auch bei Betätigung aus der Door Entry App. Keine anlagenspezifischen Parameter sind fest kodiert.
+
+1. In der Instanzkonfiguration die neue Option **Steuerung des Anrufbeantworters ausdrücklich erlauben** aktivieren. Standardmäßig ist sie aus. Nur in Cloud oder Hybrid mit Cloud-Türöffner möglich, auch wenn der Türöffner selbst nicht freigegeben ist. Im passiven Lernmodus, lokalen und alten Nur-Empfang-Hybridmodus bleibt die Steuerung aus.
+2. Unter Objekte prüfen, dass `settings.answeringMachineEnabled` wahr ist. Bei anwesender Person und sichtbarem Display zunächst den Aus-Taster testen, danach den experimentellen Ein-Taster. Den realen Gerätezustand kontrollieren.
+3. Im Hybridbetrieb publiziert die lokale Überwachung den zuletzt beobachteten Zustand, unabhängig vom SIP-Versandergebnis. Nach Start/Verbindungsverlust bleibt er unbekannt, bis eine passende Statusmeldung eintrifft; es erfolgt keine aktive Abfrage.
+
+| Datenpunkt | Bedeutung |
+|---|---|
+| `settings.answeringMachine` | Nur lesbarer zuletzt beobachteter Status: `on`, `off`, `unknown` |
+| `settings.answeringMachineOn` | Taster: bewusst `true` mit `ack=false` schreiben (experimentell) |
+| `settings.answeringMachineOff` | Taster: bewusst `true` mit `ack=false` schreiben |
+| `settings.answeringMachineEnabled` | Freigabe und Cloud-Verbindung vorhanden |
+| `settings.answeringMachineResult` | `accepted_unconfirmed` = SIP-Server hat angenommen, keine Bestätigung der tatsächlichen Änderung; `uncertain` / abgelehnte / offline / busy-Ergebnisse sind keine Schaltbestätigung |
+
+Keine automatische Wiederholung, keine Warteschlange nach Verbindungsverlust und keine Änderung von Studio oder Lautlos. Die Steuerbefehle werden strikt von der Türöffnung getrennt validiert. Ein gleichzeitig laufender SIP-Steuerbefehl sperrt einen weiteren Steuerbefehl kurzfristig (`busy`); die beiden Türöffnungsphasen können nicht durch einen Anrufbeantworterbefehl unterbrochen werden. Ein Upgrade allein schaltet den Anrufbeantworter nicht.
 
 ## Cloud-Konfiguration in ioBroker
 
@@ -154,7 +193,7 @@ Wenn die App oder das Gerät nach Einrichtung beeinträchtigt ist, Adapter deakt
 
 ## Teststatus
 
-**Version 0.2.3:** 77 automatisierte Offline-Tests (24 Node.js und 53 Python), Syntax- und Paketprüfung erfolgreich. Die Cloud-Funktionen und die experimentelle lokale Ruferkennung wurden praktisch erprobt. Die vollständige Unterscheidung verschiedener Klingeln bei anderen Verdrahtungen und Firmwareständen ist nicht verifiziert. Der lokale Türöffner wurde wegen Inkompatibilität entfernt. Der passive Cloud-Lernmodus kann weiterhin ohne Kandidaten bleiben. Der Adapter bleibt **Alpha**; eine erfolgreiche Einzelinstallation ist keine allgemeine Kompatibilitäts- oder Sicherheitsgarantie.
+**Version 0.2.6:** 100 automatisierte Offline-Tests (30 Node.js und 70 Python). Der Studio-/Lautlos-Status und die verschiedenen Etagenrufsignaturen wurden in der Vorgängerversion an einer Installation bestätigt. Anrufbeantworter-Aus funktionierte in einem separaten SIP-Test; Ein und die Integration in 0.2.6 benötigen noch einen Vor-Ort-Test. Die getrennten Lautlos-/Normal-Rufsignaturen aus 0.2.4 wurden an einer Installation praktisch bestätigt. Die Cloud-Funktionen und die experimentelle lokale Ruferkennung wurden praktisch erprobt. Die vollständige Unterscheidung verschiedener Klingeln bei anderen Verdrahtungen und Firmwareständen ist nicht verifiziert. Der lokale Türöffner wurde wegen Inkompatibilität entfernt. Der passive Cloud-Lernmodus kann weiterhin ohne Kandidaten bleiben. Der Adapter bleibt **Alpha**; eine erfolgreiche Einzelinstallation ist keine allgemeine Kompatibilitäts- oder Sicherheitsgarantie.
 
 ### Beispiel: Etagenklingel an eine CCU melden
 
@@ -182,8 +221,8 @@ PYTHONPATH=python python3 -m unittest discover -s tests -p 'test_*.py' -v
 npm pack
 ```
 
-Die Datei `.github/workflows/test.yml` führt diese Offline-Prüfungen bei Push/Pull Request aus. Ein öffentliches Repository kann den Namen `ioBroker.bticino-c300x` tragen. Die erste öffentliche Version 0.2.3 ist als Alpha/Testversion vorgesehen; eine Aufnahme in das offizielle ioBroker-Repository wäre ein anschließender gesonderter Schritt mit den dafür erforderlichen Prüfungen. Keine Zugangsdaten oder Betriebsdateien ins Repository einchecken. Die Ursprungs-Lizenz/Attribution in `LICENSE` und `UPSTREAM.md` beibehalten.
+Die Datei `.github/workflows/test.yml` führt diese Offline-Prüfungen bei Push/Pull Request aus. Repository: [ioBroker.bticino-c300x](https://github.com/Blau-Mann/ioBroker.bticino-c300x). Die Version 0.2.6 ist als Alpha/Testversion vorgesehen; eine Aufnahme in das offizielle ioBroker-Repository wäre ein anschließender gesonderter Schritt mit den dafür erforderlichen Prüfungen. Keine Zugangsdaten oder Betriebsdateien ins Repository einchecken. Die Ursprungs-Lizenz/Attribution in `LICENSE` und `UPSTREAM.md` beibehalten.
 
 ### English summary
 
-Unofficial native ioBroker adapter for the legacy BTicino Classe 300X Door Entry cloud. It exposes doorbell events and a disabled-by-default unlock button. No firmware modifications, MQTT, or Home Assistant required; Python SIP helper uses an anonymous local subprocess pipe. Alpha: 77 offline tests passed. Cloud and local monitoring features have undergone practical testing; compatibility with other installations is not verified. Local monitoring is passive and local unlocking is not supported. See prerequisites and setup above. Retain the MIT upstream license and attribution.
+Unofficial native ioBroker adapter for the legacy BTicino Classe 300X Door Entry cloud. It exposes doorbell events, a disabled-by-default unlock button, passive mode status and optional answering machine controls. No firmware modifications, MQTT, or Home Assistant required; Python SIP helper uses an anonymous local subprocess pipe. Alpha: 100 offline tests passed. Answering machine OFF was verified in a separate SIP test; ON and the integrated feature need real-device testing. SIP acceptance is not confirmation of the setting. Additional floor-bell signatures and passive Studio/silent status were verified on one installation. Compatibility with other installations is not verified. Local monitoring is passive and local unlocking is not supported. See prerequisites and setup above. Retain the MIT upstream license and attribution.

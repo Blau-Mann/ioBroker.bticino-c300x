@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.2.6 (alpha, pending hardware validation)
+
+- Neuer optionaler SIP-Anrufbeantworter mit getrennten Ein-/Aus-Tastern und read-only lokalem Status. Aus separat an Firmware 1.7.19 bestätigt; Ein und die integrierte Funktion sind experimentell.
+- Freigabe standardmäßig aus; signierte, getrennt validierte, frische Befehle; keine Überschneidung mit Türbefehlen und keine automatische Wiederholung. SIP-Annahme bleibt ausdrücklich unbestätigt.
+- Keine neue Steuerung für Studio/Lautlos, keine Änderung der bisherigen Klingel- und CCU-Datenpunkte; keine Firmware-Modifikation.
+- 100 Offline-Tests (30 Node.js, 70 Python).
+
+## 0.2.5 (alpha, pending hardware validation)
+
+- Lesbare Datenpunkte `settings.studioMode` und `settings.silentMode` für die auf Firmware 1.7.19 beobachteten lokalen Statusmeldungen. Unbekannt beim Start und nach erkannter lokaler Trennung.
+- Statusmeldungen werden vom Ruflernen und der Rufklassifizierung getrennt. Keine neuen Schaltbefehle oder aktiven Abfragen; Cloud-Türöffner und CCU-Rufmeldungen bleiben unverändert.
+- 90 Offline-Tests (27 Node.js, 63 Python).
+
+## 0.2.4 (alpha, pending hardware validation)
+
+- Bis zu vier getrennt bestätigte Signaturen pro Klingeltyp. Neue Taster zum Hinzufügen ohne Ersetzen der bisherigen Zuordnung, z. B. für abweichende Rufsignale bei Lautlos.
+- Bestehendes Profil wird beim Upgrade unverändert gelesen; bei späterem Downgrade nach dem Speichern neuer Varianten vorheriges Profil wiederherstellen.
+- Signaturanzahl und begrenzte, wertfreie Diagnose für nicht klassifizierte WHO-7/8-Meldungen hinzugefügt.
+- Keine Änderung am Türöffner-Transport, an der CCU-Schnittstelle oder am bestehenden Klingelereignis.
+- 87 Offline-Tests (25 Node.js, 62 Python). Reale Lautlos-Kompatibilität noch zu prüfen.
+
 ## 0.2.3 (alpha)
 
 - Passiver Etagenruf-Filter um die bei zwei realen Messungen der Classe 300X 1.7.19 nachgewiesenen erweiterten WHO-7/WHO-8-Ereignisformate ergänzt.
