@@ -6,7 +6,7 @@
 - Keine konkreten Anlagenadressen fest hinterlegt; zwei separate Lernproben, exakte Übereinstimmung und Bestätigung bleiben erforderlich. Generische Statusantworten bleiben ausgeschlossen.
 - Cloud/SIP-Türöffner und alle Sperren aus 0.2.2 unverändert.
 - 77 Offline-Tests (24 Node.js, 53 Python).
-- In einer realen Anlage funktionierten Etagenruf-Lernen und CCU-Push-Nachricht im Hybridbetrieb; die Unterscheidung in weiteren Anlagen bleibt experimentell.
+- Experimentelles Etagenruf-Lernen im Hybridbetrieb praktisch erprobt; die Unterscheidung in weiteren Anlagen bleibt experimentell.
 
 ## 0.2.2 (alpha)
 

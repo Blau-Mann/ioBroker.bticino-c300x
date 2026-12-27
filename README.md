@@ -16,7 +16,7 @@ Ein eigenständiger ioBroker-Adapter für die ältere BTicino Classe 300X13E mit
 - Automatische Zertifikatsverlängerung beim Adapterstart (optional)
 - Türöffner standardmäßig **gesperrt**, erst nach bestätigter Adresse und Klingeltest aktivieren; keine automatischen Öffnungen oder unbestätigten Wiederholungen
 
-**Nicht unterstützt:** Audio, Video, Firmware 2.x/Netatmo, andere Modelle. Parallelbetrieb mit der Door Entry App wurde an einer einzelnen Anlage erprobt, muss aber an der eigenen Anlage geprüft werden. Cloud/Hybrid benötigen Internet für die Cloud-Funktionen; im lokalen Modus ist Internet nur für den erstmaligen Abruf des OpenWebNet-Schlüssels notwendig (entfällt bei manuell eingegebenem Schlüssel).
+**Nicht unterstützt:** Audio, Video, Firmware 2.x/Netatmo, andere Modelle. Parallelbetrieb mit der Door Entry App ist beabsichtigt, muss aber an der eigenen Anlage geprüft werden. Cloud/Hybrid benötigen Internet für die Cloud-Funktionen; im lokalen Modus ist Internet nur für den erstmaligen Abruf des OpenWebNet-Schlüssels notwendig (entfällt bei manuell eingegebenem Schlüssel).
 
 ## Voraussetzungen
 
@@ -154,7 +154,7 @@ Wenn die App oder das Gerät nach Einrichtung beeinträchtigt ist, Adapter deakt
 
 ## Teststatus
 
-**Version 0.2.3:** 77 automatisierte Offline-Tests (24 Node.js und 53 Python), Syntax- und Paketprüfung erfolgreich. An einer einzelnen realen Classe 300X13E mit Firmware 1.7.19 wurden die Cloud-Klingelerkennung und der Cloud-Türöffner während der Entwicklung erfolgreich erprobt. In Version 0.2.3 wurden das lokale Anlernen der Etagenklingel, der Hybridbetrieb und die Weitergabe eines erkannten Etagenrufs an die CCU (Pocket Control Push) erfolgreich getestet. Die vollständige Unterscheidung verschiedener Klingeln bei anderen Verdrahtungen und Firmwareständen ist nicht verifiziert. Der lokale Türöffner wurde wegen Inkompatibilität entfernt. Der passive Cloud-Lernmodus kann weiterhin ohne Kandidaten bleiben. Der Adapter bleibt **Alpha**; eine erfolgreiche Einzelinstallation ist keine allgemeine Kompatibilitäts- oder Sicherheitsgarantie.
+**Version 0.2.3:** 77 automatisierte Offline-Tests (24 Node.js und 53 Python), Syntax- und Paketprüfung erfolgreich. Die Cloud-Funktionen und die experimentelle lokale Ruferkennung wurden praktisch erprobt. Die vollständige Unterscheidung verschiedener Klingeln bei anderen Verdrahtungen und Firmwareständen ist nicht verifiziert. Der lokale Türöffner wurde wegen Inkompatibilität entfernt. Der passive Cloud-Lernmodus kann weiterhin ohne Kandidaten bleiben. Der Adapter bleibt **Alpha**; eine erfolgreiche Einzelinstallation ist keine allgemeine Kompatibilitäts- oder Sicherheitsgarantie.
 
 ### Beispiel: Etagenklingel an eine CCU melden
 
@@ -186,4 +186,4 @@ Die Datei `.github/workflows/test.yml` führt diese Offline-Prüfungen bei Push/
 
 ### English summary
 
-Unofficial native ioBroker adapter for the legacy BTicino Classe 300X Door Entry cloud. It exposes doorbell events and a disabled-by-default unlock button. No firmware modifications, MQTT, or Home Assistant required; Python SIP helper uses an anonymous local subprocess pipe. Alpha: 77 offline tests passed. Cloud ringing and unlocking were tested during development on one real Classe 300X13E with firmware 1.7.19; local floor-doorbell learning and a CCU push notification were tested with 0.2.3. Other installations are not verified. Local monitoring is passive and local unlocking is not supported. See prerequisites and setup above. Retain the MIT upstream license and attribution.
+Unofficial native ioBroker adapter for the legacy BTicino Classe 300X Door Entry cloud. It exposes doorbell events and a disabled-by-default unlock button. No firmware modifications, MQTT, or Home Assistant required; Python SIP helper uses an anonymous local subprocess pipe. Alpha: 77 offline tests passed. Cloud and local monitoring features have undergone practical testing; compatibility with other installations is not verified. Local monitoring is passive and local unlocking is not supported. See prerequisites and setup above. Retain the MIT upstream license and attribution.
